@@ -12,7 +12,7 @@ Birds flock, land in the trees and set off again. Swans drift by, koi swim below
 - **Zoom:** scroll, pinch, or use the + and - buttons or keys. Press 0 to reset the view.
 - **Time of day:** drag the slider, pause it, or run it at 1x, 2x, 4x or 8x.
 - **Weather:** clear, windy, rain, storm or snow.
-- **Sound:** browsers block sound until you click, so use the sound button to turn it on.
+- **Sound:** on by default. Most browsers hold sound back until your first click, tap or key press, so it begins then. Use the sound button or M to mute.
 
 ## Run it locally
 

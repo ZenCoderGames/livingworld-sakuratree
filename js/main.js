@@ -137,32 +137,33 @@ const ui = document.getElementById('ui');
 let idle;
 function wake() { ui.classList.remove('idle'); clearTimeout(idle); idle = setTimeout(() => ui.classList.add('idle'), 3500); }
 
-// --- Sound. Browsers only allow it after a tap, click or key press, so it starts on the first one. ---
+// --- Sound is on from the start. Most browsers hold it back until the first tap, click or key press, so then it begins on that. ---
 const snd = document.getElementById('snd'), right = new THREE.Vector3();
-let sound = null, on = false, timer = 0, sleep = 0, muted = false;
-try { muted = localStorage.getItem('sakura-muted') === '1'; } catch {}
+let audio = null, sound = null, on = false, timer = 0, sleep = 0, muted = false, begun = 0;
 function label() {
-  snd.setAttribute('aria-label', on ? 'Mute sound' : 'Turn sound on'); snd.classList.toggle('on', on);
-  snd.classList.toggle('ask', !on && !muted); ui.classList.toggle('ask', !on && !muted);
+  const ask = !on && !muted;
+  snd.setAttribute('aria-label', on ? 'Mute sound' : ask ? 'Tap for sound' : 'Turn sound on'); snd.classList.toggle('on', on);
+  snd.classList.toggle('ask', ask); ui.classList.toggle('ask', ask);
 }
-async function setSound(next) {
-  clearTimeout(sleep);
+function begin() {
+  if (on || muted || audio.state !== 'running') return;
+  sound ??= new Sound(audio); if (!timer) { sound.schedule(); timer = setInterval(() => sound.schedule(), 500); }
+  sound.fade(1, 2.4); on = true; begun = performance.now(); label();
+}
+function setSound(next) {
+  clearTimeout(sleep); muted = !next;
   if (next) {
-    try { sound ??= new Sound(new (window.AudioContext || window.webkitAudioContext)()); await sound.ctx.resume(); } catch { return; }
-    if (sound.ctx.state !== 'running') return;
-    if (!timer) { sound.schedule(); timer = setInterval(() => sound.schedule(), 500); }
-    sound.fade(1, on ? .3 : 2.4);
-  } else if (sound) {
-    sound.fade(0, .5);
-    sleep = setTimeout(() => { clearInterval(timer); timer = 0; sound.ctx.suspend(); }, 900);
+    try { if (!audio) { audio = new (window.AudioContext || window.webkitAudioContext)(); audio.addEventListener('statechange', begin); } audio.resume().catch(() => {}); begin(); } catch {}
+  } else if (on) {
+    sound.fade(0, .5); on = false;
+    sleep = setTimeout(() => { clearInterval(timer); timer = 0; audio.suspend(); }, 900);
   }
-  on = next; label();
+  label();
 }
-const choose = next => { muted = !next; try { localStorage.setItem('sakura-muted', muted ? '1' : '0'); } catch {} setSound(next); label(); };
-snd.addEventListener('click', () => choose(!on));
+snd.addEventListener('click', () => { if (on && performance.now() - begun < 600) return; /* this same click let the sound begin */ setSound(!on); });
 const first = e => { if (!on && !muted && !snd.contains(e.target) && !(e.key && /^(m|Tab|Escape)$/i.test(e.key))) setSound(true); };
-addEventListener('pointerup', first); addEventListener('keydown', first);
-addEventListener('keydown', e => { if (/^m$/i.test(e.key) && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) { choose(!on); wake(); } });
+for (const n of ['pointerdown', 'pointerup', 'keydown']) addEventListener(n, first);
+addEventListener('keydown', e => { if (/^m$/i.test(e.key) && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) { setSound(!on); wake(); } });
 label();
 
 // --- Time of day ---
@@ -260,7 +261,7 @@ renderer.shadowMap.needsUpdate = true;
 draw(0, 0);
 if (!/^#(debug|full)$/.test(location.hash)) probe();
 let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(resize, 80); });
-canvas.classList.add('on'); msg.remove(); ui.hidden = false; wake();
-if (location.hash === '#debug') window.dbg = { setHour, turn: v => { turn = turnTo = v; }, tilt: v => { tilt = tiltTo = v; }, level: () => level, setLevel, step: d => { draw(TIME.value + d, d); return hour; }, weather: k => { setWeather(k); weather.next = 9; weather.update(60, camera.position); weather.update(0, camera.position); sky(); setHour(hour); }, strike: (near, age = .1, water) => { let k = 0; do weather.strike(camera.position, near); while (water !== undefined && weather.wet !== water && ++k < 200); weather.age = age - .0001; weather.update(.0001, camera.position); sky(); setHour(hour); }, pond, size, resize, skip: s => { for (let i = 0; i < s * 20; i++) pond.userData.update(.05); }, state: () => ({ orbiting, hour, playing, speed, turnTo, tiltTo, want, weather: weather.kind, muted }), info: () => { const i = renderer.info; i.autoReset = false; i.reset(); draw(3, 0); return { tris: i.render.triangles, calls: i.render.calls}; }, composer, camera, weatherNow: weather, shadow: () => { renderer.shadowMap.needsUpdate = true; }, lake, scene, cpu: () => { const t = performance.now(), r = composer.render; composer.render = () => {}; for (let i = 0; i < 300; i++) draw(TIME.value + .016, .016); composer.render = r; return 'script ms per frame ' + ((performance.now() - t) / 300).toFixed(2); }, sound: () => ({ on, muted, state: sound?.ctx.state, gain: sound?.out.gain.value }), Sound, gust, renderer, scene, play: v => { playing = v; }, setZoom: d => { want = dist = clampZoom(d); }, getZoom: () => want, birds, shot: t => { while (birds.userData.flight.t < t - 1e-6) birds.userData.flight.update(1 / 60, camera.position); renderer.shadowMap.needsUpdate = true; draw(t, 0); return canvas.toDataURL('image/png'); } };
+canvas.classList.add('on'); msg.remove(); ui.hidden = false; wake(); if (location.hash !== '#debug') setSound(true);
+if (location.hash === '#debug') window.dbg = { setHour, turn: v => { turn = turnTo = v; }, tilt: v => { tilt = tiltTo = v; }, level: () => level, setLevel, step: d => { draw(TIME.value + d, d); return hour; }, weather: k => { setWeather(k); weather.next = 9; weather.update(60, camera.position); weather.update(0, camera.position); sky(); setHour(hour); }, strike: (near, age = .1, water) => { let k = 0; do weather.strike(camera.position, near); while (water !== undefined && weather.wet !== water && ++k < 200); weather.age = age - .0001; weather.update(.0001, camera.position); sky(); setHour(hour); }, pond, size, resize, skip: s => { for (let i = 0; i < s * 20; i++) pond.userData.update(.05); }, state: () => ({ orbiting, hour, playing, speed, turnTo, tiltTo, want, weather: weather.kind, muted }), info: () => { const i = renderer.info; i.autoReset = false; i.reset(); draw(3, 0); return { tris: i.render.triangles, calls: i.render.calls}; }, composer, camera, weatherNow: weather, shadow: () => { renderer.shadowMap.needsUpdate = true; }, lake, scene, cpu: () => { const t = performance.now(), r = composer.render; composer.render = () => {}; for (let i = 0; i < 300; i++) draw(TIME.value + .016, .016); composer.render = r; return 'script ms per frame ' + ((performance.now() - t) / 300).toFixed(2); }, sound: () => ({ on, muted, state: audio?.state, gain: sound?.out.gain.value }), Sound, gust, renderer, scene, play: v => { playing = v; }, setZoom: d => { want = dist = clampZoom(d); }, getZoom: () => want, birds, shot: t => { while (birds.userData.flight.t < t - 1e-6) birds.userData.flight.update(1 / 60, camera.position); renderer.shadowMap.needsUpdate = true; draw(t, 0); return canvas.toDataURL('image/png'); } };
 else requestAnimationFrame(t => { last = t; loop(t); });
 window.__ready = true;
