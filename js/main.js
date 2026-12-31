@@ -3,6 +3,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 import { makeSky } from './sky.js';
 import { Daylight, useSky, clockText } from './daylight.js';
 import { makeGround, height } from './ground.js';
@@ -76,6 +77,8 @@ composer.addPass(new ShaderPass({
       gl_FragColor = vec4(c,1.);
     }`
 }));
+
+const smoothEdges = new ShaderPass({ ...FXAAShader, fragmentShader: FXAAShader.fragmentShader.replace(/gl_FragColor = ([^;]*);/, 'gl_FragColor = mix(texture2D(tDiffuse, vUv), $1, .65);') }); /* part strength, so small petals survive */ smoothEdges.enabled = false; composer.addPass(smoothEdges); // stands in for the costly edge smoothing at the lighter quality levels
 
 // --- Camera: a slow drift, plus zoom by wheel, pinch, keys or buttons ---
 const HOME = 25, NEAR = HOME, FAR = 33; // opens on the closest view; zooming only widens it
@@ -187,13 +190,15 @@ skies.forEach(b => b.addEventListener('click', () => { setWeather(b.dataset.weat
 
 // --- Size and quality. The aim is 60 frames a second: when frames run slow, step down this list, extras first and sharpness last ---
 const reflector = lake.userData.reflector, dpr = Math.min(Math.max(devicePixelRatio, 1.25), 2), least = Math.min(.75, .75 * devicePixelRatio) / dpr;
-// grass: share of the blades drawn. res: sharpness. mirror: sharpness of the reflection. every: frames between redraws of the reflection. shadow: frames between redraws of the shadows.
-const LEVELS = [[1, .8, 1, 4, 1], [1, .6, 2, 6, 1], [.88, .5, 2, 8, .9], [.80, .5, 2, 10, .8], [.70, .45, 2, 12, .7], [.60, .4, 3, 18, .6], [.50, .35, 3, 24, .5]].map(([res, mirror, every, shadow, grass]) => ({ res: Math.max(res, least), mirror, every, shadow, grass }));
+// smooth: edge samples per pixel, a big part of the cost on built-in graphics; 0 uses the cheap pass instead. grass: share of the blades drawn. res: sharpness. mirror: sharpness of the reflection. every: frames between redraws of the reflection. shadow: frames between redraws of the shadows.
+const LEVELS = [[1, .8, 1, 4, 1, 4], [1, .6, 2, 6, 1, 2], [.88, .5, 2, 8, .9, 2], [.80, .5, 2, 10, .8, 0], [.70, .45, 2, 12, .7, 0], [.60, .4, 3, 18, .6, 0], [.50, .35, 3, 24, .5, 0]].map(([res, mirror, every, shadow, grass, smooth]) => ({ smooth, res: Math.max(res, least), mirror, every, shadow, grass }));
 for (const t of scene.getObjectByName('grass').children) t.onBeforeRender = (r, s, cam) => { const b = t.boundingSphere, d = b.center.distanceTo(cam.position) - b.radius; t.count = Math.round(t.userData.all * LEVELS[level].grass * (1 - .5 * Math.min(1, Math.max(0, (d - 12) / 18)))); }; // far blades are thinner than a pixel, so fewer will do
-let level = 0, warm = 60, frame = 0, drawMirror = true;
+let level = 0, warm = 1, frame = 0, drawMirror = true;
 const mirrorPass = reflector.onBeforeRender; reflector.onBeforeRender = (...a) => { if (drawMirror) mirrorPass.apply(reflector, a); };
 function size() {
   const w = innerWidth, h = innerHeight, L = LEVELS[level], r = dpr * L.res;
+  for (const t of [composer.renderTarget1, composer.renderTarget2]) if (t.samples !== L.smooth) { t.samples = L.smooth; t.dispose(); }
+  smoothEdges.enabled = !L.smooth; smoothEdges.uniforms.resolution.value.set(1 / Math.floor(w * r), 1 / Math.floor(h * r));
   renderer.setPixelRatio(r); composer.setPixelRatio(r);
   renderer.setSize(w, h, false); composer.setSize(w, h);
   const s = Math.round((small ? 768 : 1280) * L.mirror); reflector.getRenderTarget().setSize(s, Math.round(s * .6));
@@ -219,9 +224,9 @@ function draw(t, dt) {
 }
 
 renderer.shadowMap.autoUpdate = false;
-let last = 0, bad = 0, startPace = 0, settled = false, fpsTime = 0, fpsFrames = 0;
+let last = 0, bad = 0, startPace = 0, startLevel = 0, since = 0, settled = false, fpsTime = 0, fpsFrames = 0;
 const times = [], best = {}, fpsEl = document.getElementById('fps'); // best: the level each kind of weather runs well at
-function setLevel(v) { if (v === level) return; level = v; times.length = 0; bad = 0; warm = 20; resize(); }
+function setLevel(v) { if (v === level) return; level = v; times.length = since = 0; bad = 0; warm = .35; resize(); }
 function loop(now) {
   requestAnimationFrame(loop);
   const raw = (now - last) / 1000, dt = Math.min(raw, .1), L = LEVELS[level]; last = now; clock += dt; frame++;
@@ -229,22 +234,31 @@ function loop(now) {
   draw(clock, dt);
   if (raw > .5) { fpsTime = fpsFrames = times.length = 0; return; } // the tab was in the background
   fpsTime += raw; fpsFrames++; if (fpsTime >= .5) { fpsEl.dataset.level = level; fpsEl.textContent = Math.round(fpsFrames / fpsTime) + ' fps'; fpsTime = fpsFrames = 0; }
-  if (warm > 0) { warm--; return; }
+  if (warm > 0) { warm -= raw; return; }
   if (settled) return;
-  times.push(raw); if (times.length < 45) return;
-  // The average without the three slowest frames, and two slow spells in a row, so one hiccup never costs sharpness.
-  const pace = times.sort((a, b) => a - b).slice(0, 42).reduce((a, b) => a + b) / 42; times.length = 0;
+  // Judged by time, not by a count of frames, so a slow computer does not wait longest for help.
+  times.push(raw); since += raw; if (times.length < 45 && (since < .8 || times.length < 8)) return;
+  // The average without the slowest few frames, and two slow spells in a row unless it is very slow, so one hiccup never costs sharpness.
+  const keep = Math.ceil(times.length * .92), pace = times.sort((a, b) => a - b).slice(0, keep).reduce((a, b) => a + b) / keep; times.length = since = 0;
   if (pace < .0176) { bad = 0; best[weather.kind] = level; return; }
-  if (++bad < 2) return;
-  startPace ||= pace;
-  if (level < LEVELS.length - 1) setLevel(Math.min(LEVELS.length - 1, level + (pace > .030 ? 2 : 1)));
-  else { if (pace > startPace * .93) setLevel(0); settled = true; } // lower quality did not help, so the screen or browser sets the pace: go back to full quality
+  if (++bad < 2 && pace < .030) return;
+  if (!startPace) { startPace = pace; startLevel = level; }
+  if (level < LEVELS.length - 1) setLevel(Math.min(LEVELS.length - 1, level + (pace > .045 ? 3 : pace > .025 ? 2 : 1)));
+  else { if (startLevel < level && pace > startPace * .93) setLevel(startLevel); settled = true; } // lower quality did not help, so the screen or browser sets the pace: go back
+}
+// Behind the loading message, time a few real frames and start at a quality this computer can keep up with.
+function probe() {
+  const gl = renderer.getContext(), px = new Uint8Array(4), begun = performance.now();
+  const cost = () => { let sum = 0; for (let i = 0; i < 4; i++) { const t = performance.now(); drawMirror = i % LEVELS[level].every === 0; draw(0, 0); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); /* waits for the graphics chip */ if (i) sum += performance.now() - t; if (sum > 700) return sum / i; } return sum / 3; };
+  while (level < LEVELS.length - 1) { const ms = cost(); if (ms < 15) break; level = Math.min(LEVELS.length - 1, level + (ms > 45 ? 3 : ms > 25 ? 2 : 1)); size(); if (performance.now() - begun > 1500) break; }
+  drawMirror = true; draw(0, 0);
 }
 setHour(hour);
 aim(0); nearFirst.update(camera.position, true);
 size();
 renderer.shadowMap.needsUpdate = true;
 draw(0, 0);
+if (!/^#(debug|full)$/.test(location.hash)) probe();
 let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(resize, 80); });
 canvas.classList.add('on'); msg.remove(); ui.hidden = false; wake();
 if (location.hash === '#debug') window.dbg = { setHour, turn: v => { turn = turnTo = v; }, tilt: v => { tilt = tiltTo = v; }, level: () => level, setLevel, step: d => { draw(TIME.value + d, d); return hour; }, weather: k => { setWeather(k); weather.next = 9; weather.update(60, camera.position); weather.update(0, camera.position); sky(); setHour(hour); }, strike: (near, age = .1, water) => { let k = 0; do weather.strike(camera.position, near); while (water !== undefined && weather.wet !== water && ++k < 200); weather.age = age - .0001; weather.update(.0001, camera.position); sky(); setHour(hour); }, pond, size, resize, skip: s => { for (let i = 0; i < s * 20; i++) pond.userData.update(.05); }, state: () => ({ orbiting, hour, playing, speed, turnTo, tiltTo, want, weather: weather.kind, muted }), info: () => { const i = renderer.info; i.autoReset = false; i.reset(); draw(3, 0); return { tris: i.render.triangles, calls: i.render.calls}; }, composer, camera, weatherNow: weather, shadow: () => { renderer.shadowMap.needsUpdate = true; }, lake, scene, cpu: () => { const t = performance.now(), r = composer.render; composer.render = () => {}; for (let i = 0; i < 300; i++) draw(TIME.value + .016, .016); composer.render = r; return 'script ms per frame ' + ((performance.now() - t) / 300).toFixed(2); }, sound: () => ({ on, muted, state: sound?.ctx.state, gain: sound?.out.gain.value }), Sound, gust, renderer, scene, play: v => { playing = v; }, setZoom: d => { want = dist = clampZoom(d); }, getZoom: () => want, birds, shot: t => { while (birds.userData.flight.t < t - 1e-6) birds.userData.flight.update(1 / 60, camera.position); renderer.shadowMap.needsUpdate = true; draw(t, 0); return canvas.toDataURL('image/png'); } };

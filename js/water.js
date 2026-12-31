@@ -55,10 +55,11 @@ export function makeWater(size) {
         float wake = 0.; for (int i = 0; i < 4; i++) { vec4 w = uWake[i]; float sz = length(w.zw); vec2 q = p-w.xy; if (sz < .05 || dot(q,q) > 45.*sz*sz) continue;
           vec2 dn = w.zw/sz, sd = vec2(-dn.y,dn.x); float a = -dot(q,dn)/sz, b = dot(q,sd)/sz, k = abs(b)-(.20+max(a,0.)*.30), fade = smoothstep(-.7,.1,a)*smoothstep(6.,.8,a), v = exp(-k*k*26./(1.+max(a,0.)))*fade, tr = sin(a*7.-uTime*2.)*smoothstep(.12,-.1,k)*fade*step(.2,a);
           n += sd*sign(b)*v*1.5-dn*tr*.35; wake += v*.8+tr*.12; }
-        // Lightning hit the lake: a great ring runs out with smaller ones behind it, then a second as the thrown-up water falls back.
-        float swell = 0., foam = 0.; if (uHit.w > .001 && uHit.z < 9.) { vec2 q = p-uHit.xy; float d = length(q)+1e-3;
-          for (int i = 0; i < 2; i++) { float t = uHit.z-float(i)*1.15; if (t < 0.) continue; float x = d-.25-2.5*t, w = x > 0. ? .28+.05*t : .85+.42*t, a = uHit.w*(i == 0 ? 1. : .6)*exp(-t*.34)*smoothstep(0.,.12,t)*smoothstep(7.8,5.5,t)/(1.+d*.02), k = 5.6/(1.+.10*t), v = exp(-x*x/(w*w))*a; n += q/d*v*cos(x*k)*4.2; swell += v*sin(x*k+.6); }
-          float edge = .5+1.5*(1.-exp(-uHit.z*1.6)); foam = uHit.w*smoothstep(edge+.5,edge*.35,d+(fb2(p*2.1+uHit.z*.15)-.5)*1.5)*smoothstep(.34,.60,fb2(p*4.3-uHit.z*.25)+.22*exp(-uHit.z*1.3))*exp(-uHit.z*.55)*smoothstep(0.,.08,uHit.z); }
+        // Lightning hit the lake: a few soft, uneven rings that stay close to the spot and die away as the thrown-up water falls back.
+        float swell = 0., foam = 0.; if (uHit.w > .001 && uHit.z < 7.) { vec2 q = p-uHit.xy; float d = length(q)+1e-3;
+          if (d < 5.2) { float wob = (n2(p*.8+uHit.xy)-.5)*.7+(n2(p*2.1+7.)-.5)*.22, patchy = .5+.9*smoothstep(.25,.75,n2(p*1.1-uHit.xy+uHit.z*.12)), near = smoothstep(5.,1.6,d);
+            for (int i = 0; i < 3; i++) { float fi = float(i), t = uHit.z-fi*.62; if (t < 0.) continue; float x = d+wob-.2-1.25*pow(t,.85), w = x > 0. ? .16+.04*t : .42+.16*t, v = exp(-x*x/(w*w))*uHit.w*(1.-.24*fi)*exp(-t*.48)*smoothstep(0.,.2,t)*near*patchy, k = 9./(1.+.12*t)+fi*1.3; n += q/d*v*cos(x*k)*3.6; swell += v*sin(x*k+.6); } }
+          float edge = .4+.8*(1.-exp(-uHit.z*1.8)); foam = uHit.w*smoothstep(edge+.4,edge*.3,d+(fb2(p*2.1+uHit.z*.15)-.5)*1.3)*smoothstep(.36,.64,fb2(p*4.3-uHit.z*.25)+.18*exp(-uHit.z*1.5))*exp(-uHit.z*.75)*smoothstep(0.,.08,uHit.z); }
         // Ice grows out from the banks as snow settles, and leaves a few dark openings in the middle.
         float depth = texture2D(tShore, (p-vec2(${X0}.,${Z0}.))/vec2(${X1 - X0}.,${Z1 - Z0}.)).r*4., ice = 0., rim = 0.;
         if (uSnow > .01) { float reach = uSnow*5.0-depth*.95-(fb2(p*.33+5.)-.5)*5.2-(fb2(p*1.7)-.5)*.9; ice = smoothstep(0.,.16,reach); rim = ice*smoothstep(.55,.05,reach); }
@@ -74,7 +75,7 @@ export function makeWater(size) {
         float crest = smoothstep(.60,.70,w0)*smoothstep(26.,5.,dist)*(1.-ice);
         c = mix(c, c*1.12+vec3(.05,.045,.05)*uAmb, crest*.65);
         c += (drops*.10+wake*.13*(1.-ice))*(uAmb+.1);
-        c *= 1.+max(swell,-1.)*.55; c += max(swell,0.)*.27*(uAmb+.12); c = mix(c, vec3(.90,.95,1.)*(uAmb*.95+.10+uBolt.w*.5), foam*.8);
+        c *= 1.+max(swell,-1.)*.50; c += max(swell,0.)*.21*(uAmb+.12); c = mix(c, vec3(.90,.95,1.)*(uAmb*.95+.10+uBolt.w*.5), foam*.6);
         if (ice > .001) {
           vec2 q = p+1.5*vec2(n2(p*.5),n2(p*.5+21.))+.35*vec2(n2(p*2.3),n2(p*2.3+9.)); float px = dist*.0016, near = smoothstep(48.,14.,dist);
           float big = cracks(q*.24+3.), fine = cracks(q*.8+11.), vein = smoothstep(.005+px*.24,.0,big)*.6*smoothstep(.28,.6,n2(p*.45+3.))+smoothstep(.008+px*.8,.0,fine)*.28*smoothstep(.45,.7,n2(p*.35+8.));

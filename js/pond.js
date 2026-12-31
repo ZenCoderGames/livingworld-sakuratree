@@ -72,7 +72,7 @@ function swans(g) {
       let d = yaw - b.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); b.yaw += d * (1 - Math.exp(-dt * 1.2));
       if (t > b.next) { b.act = R() < .5 ? 1 : 2; b.until = t + mix(1.6, 3.6, R()); b.next = b.until + mix(6, 22, R()); b.side2 = R() < .5 ? -1 : 1; } // dips for food, or looks about
       const on = t < b.until && t > 0, ease = 1 - Math.exp(-dt * 2.4); b.dip += ((on && b.act === 1 ? 1 : 0) - b.dip) * ease; b.look += ((on && b.act === 2 ? b.side2 : 0) - b.look) * ease;
-      const H = SKY.uHit.value, hd = Math.hypot(p.x - H.x, p.z - H.y) - .25 - 2.5 * H.z, lift = H.w * .16 * Math.exp(-H.z * .3 - hd * hd * .5) * Math.sin(hd * 2.4 + 1); // the ring from a lightning strike lifts them
+      const H = SKY.uHit.value, hd = Math.hypot(p.x - H.x, p.z - H.y) - .2 - 1.25 * Math.pow(Math.max(0, H.z), .85), lift = H.w * .06 * Math.exp(-H.z * .62 - hd * hd * .8) * Math.sin(hd * 2.4 + 1); // the ring from a lightning strike lifts them
       b.o.position.set(p.x, lift + (.012 * Math.sin(t * 1.3 + b.id) * rough - .015) * b.size, p.z);
       b.o.rotation.set(.022 * Math.sin(t * 1.1 + b.id * 2) * rough, b.yaw, .03 * Math.sin(t * .9 + b.id) * rough); b.o.visible = show > .01;
       b.neck.rotation.set(b.dip * 1.75 + .035 * Math.sin(t * 1.2 + b.id), b.look * .8, 0, 'YXZ');
