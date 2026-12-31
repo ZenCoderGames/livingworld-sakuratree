@@ -63,12 +63,20 @@ const KIND = {
 // 0 where a background tree would block the view of the main tree, 1 where it stands clear.
 export const CLEARING = `
 float clearing(vec2 root){ vec2 ray = vec2(.9,0.)-uEye.xz, base = root-uEye.xz; return smoothstep(4.4,7.2,distance(base, ray*clamp(dot(base,ray)/dot(ray,ray),0.,.75)))*smoothstep(5.5,9.5,length(base)); }`;
+// The same sum in JavaScript, for the birds sitting on those trees. Keep the two identical.
+export function clearing([x, z], eye) {
+  const rx = .9 - eye.x, rz = -eye.z, bx = x - eye.x, bz = z - eye.z, s = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const k = Math.min(.75, Math.max(0, (bx * rx + bz * rz) / (rx * rx + rz * rz)));
+  return s(4.4, 7.2, Math.hypot(bx - rx * k, bz - rz * k)) * s(5.5, 9.5, Math.hypot(bx, bz));
+}
 // Fades through the edge-smoothing samples, so a half-faded tree is an even veil. A touch of noise hides the steps.
-export const DISSOLVE = `if (vOpen < .999) { diffuseColor.a *= clamp(vOpen*1.25-.125+(fract(52.9829189*fract(dot(gl_FragCoord.xy, vec2(.06711056,.00583715))))-.5)*.25, 0., 1.); if (diffuseColor.a < .02) discard; }`;
+// Without those samples (uVeil 0, the lighter quality levels) it thins out pixel by pixel instead.
+export const SOLID = { uVeil: { value: 1 }, glsl: '\nuniform float uVeil;' };
+export const DISSOLVE = `if (vOpen < .999) { float grain = fract(52.9829189*fract(dot(gl_FragCoord.xy, vec2(.06711056,.00583715)))); if (uVeil < .5 && vOpen < grain*.96+.02) discard; diffuseColor.a *= mix(1., clamp(vOpen*1.25-.125+(grain-.5)*.25, 0., 1.), uVeil); if (diffuseColor.a < .02) discard; }`;
 
 export function addWind(shader, kind) {
   shader.uniforms.uWindT = WIND.t; shader.uniforms.uGale = WIND.gale;
-  shader.uniforms.uEye = EYE;
+  shader.uniforms.uEye = EYE; shader.uniforms.uVeil = SOLID.uVeil;
   shader.vertexShader = shader.vertexShader
     .replace('#include <common>', `#include <common>\n${WIND_GLSL}${kind === 'blade' || kind === 'float' ? 'uniform float uSnow;' : ''}${kind === 'leaf' ? 'attribute vec2 aRoot; varying float vOpen;' + CLEARING : ''}`)
     .replace('#include <begin_vertex>', `#include <begin_vertex>

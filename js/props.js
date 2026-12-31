@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { rng, mix, smooth, fbm, noise, clamp, canvasTexture, Batch, mergeStill } from './util.js';
 import { foliage, SUN } from './sky.js';
-import { TIME, EYE, CLEARING, DISSOLVE } from './wind.js';
+import { TIME, EYE, CLEARING, DISSOLVE, SOLID } from './wind.js';
 import { SKY } from './daylight.js';
 import { height, shoreDist, PATH_CURVES } from './ground.js';
 
@@ -127,7 +127,7 @@ function puff(b, R, x, y, z, rx, ry, rz, count, size, dark, light) {
 
 // Background trees: [x, z, height, spread, kind] (0 cherry, 1 willow, 2 conifer)
 const TREES = [[-9, -9, 5.4, 3.0, 0], [-15, -14, 7, 4, 0], [-3.5, -15, 5.2, 3, 0], [-20, -5, 7, 4, 0], [2.6, -19, 5, 2.8, 0], [18.5, -11, 5.2, 3.4, 0], [22, -5, 6.2, 3.8, 0], [19, -21, 5.6, 3.6, 0], [28, -15, 7.5, 4.4, 0], [8.5, -31, 6, 3.6, 0], [26, -31, 7, 4, 0],
-    [5.2, -14.5, 6.6, 2.5, 1], [15.8, -30, 8, 3.4, 1], [-8, -24, 9, 3.6, 2], [0, -30, 10, 3.6, 2], [24, -24, 10, 3.2, 2], [31, -26, 11, 3.6, 2], [-16, -27, 11, 4, 2], [35, -9, 10, 4, 2], [-26, -17, 10, 4.5, 2], [20, -38, 11, 3.8, 2], [10, -43, 10, 4, 2],
+    [15.8, -30, 8, 3.4, 1], [-8, -24, 9, 3.6, 2], [0, -30, 10, 3.6, 2], [24, -24, 10, 3.2, 2], [31, -26, 11, 3.6, 2], [-16, -27, 11, 4, 2], [35, -9, 10, 4, 2], [-26, -17, 10, 4.5, 2], [20, -38, 11, 3.8, 2], [10, -43, 10, 4, 2],
     // The rest of the circle: west meadow, south bank, east bank.
     [-24, 5, 6.5, 3.8, 0], [-20, 16, 6, 3.6, 0], [-14, 25, 7, 4, 0], [-1, 40, 6.5, 3.8, 0], [18, 43, 7, 4, 0], [31, 23, 6.5, 3.8, 0], [28, 9, 6, 3.6, 0], [35, 0, 7, 4, 0], [-30, 22, 7.5, 4.2, 0], [30, 37, 7, 4, 0], [8, 47, 7.5, 4.2, 0],
     [-8, 31, 7, 3.2, 1], [27, 32, 8, 3.4, 1], [26, 16, 7, 3, 1],
@@ -147,9 +147,9 @@ export function treeSpots() {
 function shrubs(g, blossomTex) {
   const R = rng(77), leaves = new Batch(), pinkB = new Batch(), wood = new THREE.MeshLambertMaterial({ color: '#5a4038', alphaToCoverage: true });
   wood.onBeforeCompile = m => {
-    m.uniforms.uEye = EYE;
+    m.uniforms.uEye = EYE; m.uniforms.uVeil = SOLID.uVeil;
     m.vertexShader = m.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 uEye; attribute vec2 aRoot; varying float vOpen;' + CLEARING).replace('#include <begin_vertex>', '#include <begin_vertex>\nvOpen = clearing(aRoot);');
-    m.fragmentShader = m.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vOpen;').replace('#include <alphatest_fragment>', '#include <alphatest_fragment>\n' + DISSOLVE);
+    m.fragmentShader = m.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vOpen;' + SOLID.glsl).replace('#include <alphatest_fragment>', '#include <alphatest_fragment>\n' + DISSOLVE);
   };
   wood.customProgramCacheKey = () => 'trunk'; wood.userData.merge = true;
   const card = new THREE.PlaneGeometry(1, 1), G1 = C('#2f4f2a'), G2 = C('#9dbb4e');

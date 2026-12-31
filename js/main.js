@@ -12,7 +12,7 @@ import { makeBirds } from './birds.js';
 import { makeProps, treeSpots } from './props.js';
 import { makePond } from './pond.js';
 import { makeWater } from './water.js';
-import { TIME, EYE, WIND, gust } from './wind.js';
+import { TIME, EYE, WIND, SOLID, gust } from './wind.js';
 import { Sound } from './sound.js';
 import { Weather } from './weather.js';
 import { NearFirst } from './util.js';
@@ -198,7 +198,7 @@ const mirrorPass = reflector.onBeforeRender; reflector.onBeforeRender = (...a) =
 function size() {
   const w = innerWidth, h = innerHeight, L = LEVELS[level], r = dpr * L.res;
   for (const t of [composer.renderTarget1, composer.renderTarget2]) if (t.samples !== L.smooth) { t.samples = L.smooth; t.dispose(); }
-  smoothEdges.enabled = !L.smooth; smoothEdges.uniforms.resolution.value.set(1 / Math.floor(w * r), 1 / Math.floor(h * r));
+  SOLID.uVeil.value = L.smooth ? 1 : 0; smoothEdges.enabled = !L.smooth; smoothEdges.uniforms.resolution.value.set(1 / Math.floor(w * r), 1 / Math.floor(h * r));
   renderer.setPixelRatio(r); composer.setPixelRatio(r);
   renderer.setSize(w, h, false); composer.setSize(w, h);
   const s = Math.round((small ? 768 : 1280) * L.mirror); reflector.getRenderTarget().setSize(s, Math.round(s * .6));

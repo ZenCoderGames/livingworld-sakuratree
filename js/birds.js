@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { rng, mix, clamp, smooth } from './util.js';
 import { height, banks } from './ground.js';
-import { treeSway, gust, WIND } from './wind.js';
+import { treeSway, gust, WIND, SOLID, DISSOLVE, clearing } from './wind.js';
 
 // ---- Settings: safe to change ----
 export const BIRDS = {
@@ -285,30 +285,36 @@ function model() {
 
 export function makeBirds(perches) {
   const asked = /^#birds-(\d+)$/.exec(globalThis.location?.hash || ''), count = asked ? clamp(+asked[1], 1, 400) : BIRDS.count;
-  const flight = new Birds(perches, count), geo = model(), aPose = new THREE.InstancedBufferAttribute(new Float32Array(count * 2), 2);
+  const flight = new Birds(perches, count), geo = model(), aPose = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3); // wing beat, folding, how solid
   aPose.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('aPose', aPose);
-  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, alphaToCoverage: true });
   mat.onBeforeCompile = s => {
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aFold; attribute float aPart; attribute vec2 aPose;')
-      .replace('#include <begin_vertex>', `vec3 transformed = position;
+    s.uniforms.uVeil = SOLID.uVeil;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aFold; attribute float aPart; attribute vec3 aPose; varying float vOpen;')
+      .replace('#include <begin_vertex>', `vec3 transformed = position; vOpen = aPose.z;
       if (abs(aPart) > 8.) transformed = mix(vec3(position.x,-.06,0.), position, aPose.y); // legs tuck away in flight
       else if (abs(aPart) > .5) {
         float s = sign(aPart), u = abs(aPart)-1., bend = aPose.x*(.8+.45*u) - .12*u;
         vec3 f = vec3(s*(.06+u*.92*cos(bend)), position.y+u*.92*sin(bend), position.z);
         transformed = mix(f, aFold, aPose.y);
       }`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uAmb;').replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, diffuseColor.rgb*uAmb, .3);\n#include <opaque_fragment>');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uAmb; varying float vOpen;' + SOLID.glsl).replace('#include <alphatest_fragment>', '#include <alphatest_fragment>\n' + DISSOLVE).replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, diffuseColor.rgb*uAmb, .3);\n#include <opaque_fragment>');
   };
   mat.customProgramCacheKey = () => 'bird'; mat.userData.snow = 0;
   const mesh = new THREE.InstancedMesh(geo, mat, count); mesh.frustumCulled = false; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   const o = new THREE.Object3D(); o.rotation.order = 'YXZ';
   mesh.userData.flight = flight;
+  // A tree that would block the view fades out, and so do the birds on it, or within a few wing beats of landing or leaving.
+  const solid = (b, eye) => {
+    if (b.perch) b.tree = b.perch; if (!eye || !b.tree?.home.root) return 1;
+    return mix(clearing(b.tree.home.root, eye), 1, smooth(1, 4, b.p.distanceTo(b.tree.p)));
+  };
   mesh.userData.update = (dt, eye) => {
     // Long frames are split so that steering stays steady.
     const n = Math.max(1, Math.ceil(dt / .034)); for (let i = 0; i < n; i++) flight.update(dt / n, eye);
     flight.birds.forEach((b, i) => {
       o.position.copy(b.p); o.rotation.set(-b.pitch, b.yaw, b.roll); o.scale.setScalar(BIRDS.size * b.scale); o.updateMatrix(); mesh.setMatrixAt(i, o.matrix);
-      aPose.setXY(i, b.flap, smooth(0, 1, b.fold));
+      aPose.setXYZ(i, b.flap, smooth(0, 1, b.fold), solid(b, eye));
     });
     mesh.instanceMatrix.needsUpdate = true; aPose.needsUpdate = true;
   };

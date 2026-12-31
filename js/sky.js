@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { TIME, addWind, DISSOLVE } from './wind.js';
+import { TIME, addWind, DISSOLVE, SOLID } from './wind.js';
 import { SKY } from './daylight.js';
 
 export const SUN = new THREE.Vector3(.62, .50, -.60).normalize();
@@ -84,7 +84,7 @@ export function foliage({ map = null, alphaTest = 0, glow = .5, wrap = .55, up =
       .replace('#include <common>', `#include <common>\nuniform vec3 uKey;${up ? '' : 'attribute vec3 aN;'}`)
       .replace('#include <defaultnormal_vertex>', `vec3 transformedNormal = mat3(viewMatrix)*normalize(${up ? 'vec3(0.,1.,0.)' : 'aN'} + uKey*${wrap.toFixed(2)});`);
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform vec3 uKey, uKeyCol, uAmb;${wind === 'leaf' ? 'varying float vOpen;' : ''}`)
+      .replace('#include <common>', `#include <common>\nuniform vec3 uKey, uKeyCol, uAmb;${wind === 'leaf' ? 'varying float vOpen;' + SOLID.glsl : ''}`)
       // Undo the dark fringe that filtering leaves where a card's picture meets its clear area.
       .replace('#include <map_fragment>', '#include <map_fragment>\n#ifdef USE_MAP\ndiffuseColor.rgb = min(diffuseColor.rgb/max(sampledDiffuseColor.a,.05), vec3(1.));\n#endif')
       .replace('#include <alphatest_fragment>', '#include <alphatest_fragment>\n' + (wind === 'leaf' ? DISSOLVE : ''))
