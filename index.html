@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sakura lake</title>
+<meta name="claude:search" content="A full-screen 3D scene of a pink cherry blossom (sakura) tree beside a calm lake in a Japanese garden, with a stone lantern, stepping stones, mossy rocks and misty hills in warm light. Petals fall and everything sways in a light breeze while the camera drifts. Flocks of swallows wander over the garden, skim the lake and land in the trees. Koi swim under the surface, and swans drift by. A painterly, stylized ambient scene to watch, which you can rotate around, zoom, or let slowly revolve, generative koto music, wind, water, birdsong and crickets, a mute button, and a time-of-day slider from dawn to a moonlit, lantern-lit night, plus wind, rain, snow and thunderstorms.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+html,body{margin:0;height:100%;background:#e9c9cc;color:#4a2c38;overflow:hidden;color-scheme:light;font:17px/1.5 Georgia,serif}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;opacity:0;transition:opacity 1.6s}
+canvas.on{opacity:1}
+#msg{position:fixed;inset:0;display:grid;place-items:center;text-align:center;padding:24px}
+canvas{touch-action:none;cursor:grab}canvas.held{cursor:grabbing}
+#ui{position:fixed;inset:16px;display:flex;flex-wrap:wrap;align-content:flex-end;align-items:end;justify-content:flex-end;gap:10px;transition:opacity .8s;pointer-events:none}
+#ui>div{display:flex;gap:8px;pointer-events:auto}
+#weather{position:absolute;top:0;left:0;background:rgba(255,244,244,.82);border-radius:22px;gap:0!important}#weather button{background:none;width:auto;border-radius:22px;padding:0 13px;font:16px/1 Georgia,serif}#weather [aria-pressed=true]{background:#8f2f52;color:#fff}
+#speed{background:rgba(255,244,244,.82);border-radius:22px;gap:0!important;margin-right:auto}#speed button{background:none;width:40px;font:16px/1 Georgia,serif}#speed [aria-pressed=true]{background:#8f2f52;color:#fff}
+#day{flex:1 1 260px;max-width:460px;align-items:center;background:rgba(255,244,244,.82);border-radius:22px;padding-right:16px}#day button{background:none}
+#clock{font:16px/1 Georgia,serif;color:#5b2c3d;min-width:72px;text-align:right;font-variant-numeric:tabular-nums}
+#time{flex:1;min-width:0;height:44px;margin:0;background:none;appearance:none;-webkit-appearance:none;cursor:pointer}
+#time::-webkit-slider-runnable-track{height:8px;border-radius:4px;background:linear-gradient(90deg,#1d2a58 0 19%,#f0a08c 25%,#f9d9c4 36%,#9cc4ee 52%,#f3cf9c 68%,#ee7f55 76%,#5a3f78 81%,#1d2a58 86%)}
+#time::-moz-range-track{height:8px;border-radius:4px;background:linear-gradient(90deg,#1d2a58 0 19%,#f0a08c 25%,#f9d9c4 36%,#9cc4ee 52%,#f3cf9c 68%,#ee7f55 76%,#5a3f78 81%,#1d2a58 86%)}
+#time::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;margin-top:-7px;border-radius:50%;background:#fff;border:3px solid #8f2f52}
+#time::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:#fff;border:3px solid #8f2f52}
+#time:focus-visible{outline:3px solid #8f2f52;border-radius:8px}#play .r,#play.on .p{display:inline}#play .p,#play.on .r{display:none}
+#fps{position:fixed;top:16px;right:16px;padding:0 13px;border-radius:15px;background:rgba(255,244,244,.72);color:#5b2c3d;font:15px/30px Georgia,serif;font-variant-numeric:tabular-nums;pointer-events:none}#fps:empty{display:none}@media(max-width:560px){#fps{top:68px}}
+#ui[hidden]{display:none}
+#ui.idle:not(:hover,:focus-within,.ask){opacity:0}
+[aria-disabled=true]{opacity:.45;cursor:default}
+button{width:44px;height:44px;border:0;border-radius:50%;background:rgba(255,244,244,.82);color:#5b2c3d;display:grid;place-items:center;cursor:pointer}
+#snd span{display:none;font:16px/1 Georgia,serif}#snd.ask{width:auto;border-radius:22px;padding:0 16px;grid-auto-flow:column;gap:10px}#snd.ask span{display:inline}
+#snd .w,#snd.on .x{display:none}#snd.on .w{display:inline}
+button:hover{background:#fff}#orbit[aria-pressed=true]{background:#8f2f52;color:#fff}button:focus-visible{outline:3px solid #8f2f52;outline-offset:2px}
+svg{width:20px;height:20px;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+@media(prefers-reduced-motion:reduce){canvas{transition:none}}
+</style>
+</head>
+<body>
+<div id="msg" role="status">Growing the tree…</div>
+<canvas id="view" role="img" aria-label="A pink cherry blossom tree leaning over a calm lake, with swallows flying past, swans on the water, a stone lantern and misty hills"></canvas>
+<div id="fps" aria-hidden="true"></div>
+<div id="ui" hidden>
+<div id="weather" role="group" aria-label="Weather"><button data-weather="clear" aria-pressed="true">Clear</button><button data-weather="windy" aria-pressed="false">Windy</button><button data-weather="rain" aria-pressed="false">Rain</button><button data-weather="storm" aria-pressed="false">Storm</button><button data-weather="snow" aria-pressed="false">Snow</button></div>
+<div id="day"><button id="play" aria-label="Pause time"><svg viewBox="0 0 20 20" fill="none" stroke-linejoin="round"><path class="p" d="M7.5 5v10M12.5 5v10"/><path class="r" d="M7 4.5l8 5.5-8 5.5z"/></svg></button><input id="time" type="range" min="0" max="23.95" step="0.05" value="8.6" aria-label="Time of day"><output id="clock" for="time">8:36 am</output></div>
+<div id="speed" role="group" aria-label="Speed of time"><button data-speed="1" aria-pressed="true">1×</button><button data-speed="2" aria-pressed="false">2×</button><button data-speed="4" aria-pressed="false">4×</button><button data-speed="8" aria-pressed="false">8×</button></div>
+<div id="btns">
+<button id="snd"><span>Turn on sound</span><svg viewBox="0 0 20 20" fill="none" stroke-linejoin="round"><path d="M3 8v4h3l4 3.5v-11L6 8z"/><path class="w" d="M13 7.5a3.5 3.5 0 0 1 0 5M15.3 5a7 7 0 0 1 0 10"/><path class="x" d="M13.5 8l4 4M17.5 8l-4 4"/></svg></button>
+<button id="orbit" aria-label="Revolve around the tree" title="Revolve around the tree" aria-pressed="false"><svg viewBox="0 0 20 20" fill="none" stroke-linejoin="round"><path d="M13.6 13.4c2.6-.5 4.4-1.7 4.4-3.2C18 8 14.4 6.300 10 6.300S2 8 2 10.200s3.200 3.900 7.300 4"/><path d="M7.200 11.700l2.400 2.500-2.600 2.300"/></svg></button>
+<button id="out" aria-label="Zoom out"><svg viewBox="0 0 20 20"><path d="M4 10h12"/></svg></button>
+<button id="in" aria-label="Zoom in"><svg viewBox="0 0 20 20"><path d="M4 10h12M10 4v12"/></svg></button>
+</div>
+</div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}</script>
+<script>
+addEventListener('error',()=>{const m=document.getElementById('msg');if(m)m.textContent='The scene could not load. It needs a browser with WebGL 2 and a connection to load its 3D library.'},true)
+</script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
