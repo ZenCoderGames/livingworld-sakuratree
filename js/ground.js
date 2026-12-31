@@ -14,7 +14,7 @@ const PATHS = [
 export const PATH_CURVES = PATHS.map(p => new THREE.CatmullRomCurve3(p.map(([x, z]) => new THREE.Vector3(x, 0, z))));
 const cells = new Map(); // path points by 1.2 m square, so a distance check only looks nearby
 for (const c of PATH_CURVES) for (const p of c.getSpacedPoints(Math.round(c.getLength() / .3))) { const k = Math.floor(p.x / 1.2) + ',' + Math.floor(p.z / 1.2); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(p); }
-function pathDist(x, z) {
+export function pathDist(x, z) {
   let m = 1.2; const a = Math.floor(x / 1.2), b = Math.floor(z / 1.2);
   for (let i = a - 1; i <= a + 1; i++) for (let j = b - 1; j <= b + 1; j++) for (const p of cells.get(i + ',' + j) || []) m = Math.min(m, Math.hypot(x - p.x, z - p.z));
   return m;

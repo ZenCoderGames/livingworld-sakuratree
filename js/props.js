@@ -3,7 +3,7 @@ import { rng, mix, smooth, fbm, noise, clamp, canvasTexture, Batch, mergeStill }
 import { foliage, SUN } from './sky.js';
 import { TIME, EYE, CLEARING, DISSOLVE, SOLID } from './wind.js';
 import { SKY } from './daylight.js';
-import { height, shoreDist, PATH_CURVES } from './ground.js';
+import { height, shoreDist, pathDist, PATH_CURVES } from './ground.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), C = h => new THREE.Color(h);
 
@@ -207,7 +207,18 @@ function reeds(g) {
       o.position.set(px, Math.max(height(px, pz), -.3), pz); o.rotation.set((R() - .5) * .2, R() * 6.28, (R() - .5) * .2); o.scale.set(1, mix(.45, .95, R()), 1); o.updateMatrix(); b.add(o.matrix, c.copy(A).lerp(B, R()));
     }
   });
-  g.add(b.build(geo, foliage({ up: true, vertexColors: true, glow: .4, wrap: .4, wind: 'blade', snow: .6 })));
+  const mat = foliage({ up: true, vertexColors: true, glow: .4, wrap: .4, wind: 'blade', snow: .6 }); g.add(b.build(geo, mat));
+  // The same tall grass in loose tufts over the meadow, twice as many blades as along the water.
+  const Q = rng(63), land = new Batch(), want = b.count * 2;
+  while (land.count < want) {
+    const a = Q() * 6.283, close = Q() < .5, far = close ? mix(2.6, 11, Math.pow(Q(), .7)) : mix(8, 21, Q()), x = Math.cos(a) * far, z = Math.sin(a) * far, n = 6 + Q() * Q() * 34, wide = mix(.18, .62, Q()), tall = mix(.55, 1, Q());
+    if (shoreDist(x, z) < .5 || pathDist(x, z) < .95 || fbm(x * .3 + 20, z * .3) < (close ? .30 : .42)) continue; // thicker in some places, bare in others
+    for (let i = 0; i < n && land.count < want; i++) {
+      const t = Q() * 6.283, d = Math.sqrt(Q()) * wide, px = x + Math.cos(t) * d, pz = z + Math.sin(t) * d; if (pathDist(px, pz) < .6) continue;
+      o.position.set(px, height(px, pz) - .02, pz); o.rotation.set((Q() - .5) * .3, Q() * 6.28, (Q() - .5) * .3); o.scale.set(1, tall * mix(.4, .85, Q()) * (1.1 - .4 * d / wide), 1); o.updateMatrix(); land.add(o.matrix, c.copy(A).lerp(B, Q()));
+    }
+  }
+  const m = land.buildTiles(geo, mat, {}, 14); m.children.forEach(t => t.layers.set(1)); m.name = 'tufts'; g.add(m); // layer 1: not in the reflection
 }
 
 // Three rings of misty hills, joined without a seam behind the viewer.
