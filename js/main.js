@@ -18,7 +18,15 @@ import { Weather } from './weather.js';
 import { NearFirst } from './util.js';
 
 const canvas = document.getElementById('view'), msg = document.getElementById('msg');
-await new Promise(r => setTimeout(r, 60)); // let the message paint first
+// Work on the scene is cut into steps, with a pause before each so the loading bar can be drawn. ms is a typical time for the step;
+// the bar glides that long, corrected by how fast this computer got through the steps before.
+const paint = () => new Promise(r => { const t = setTimeout(r, 90); requestAnimationFrame(() => setTimeout(() => { clearTimeout(t); r(); })); });
+let began = 0, due = 0, tempo = 1, name = '';
+async function step(to, ms, say) {
+  const now = performance.now(); if (due) { if (due >= 300) tempo = tempo * .4 + .6 * Math.min(8, Math.max(.3, (now - began) / due)); performance.measure('load: ' + name, { start: began, end: now }); }
+  window.loading.to(to, ms * tempo, say); await paint(); began = performance.now(); due = ms; name = say || String(to);
+}
+await step(.27, 60, 'Growing the tree…');
 
 const renderer = new THREE.WebGLRenderer({ canvas, powerPreference: 'high-performance' });
 renderer.toneMapping = THREE.NoToneMapping; // tone is shaped in the final pass
@@ -39,11 +47,19 @@ const front = new THREE.DirectionalLight('#dcd2ff', .55); front.position.set(3, 
 const hemi = new THREE.HemisphereLight('#dcd8f4', '#8c7a62', 1.75);
 scene.add(sun, front, hemi);
 
+await step(.40, 600);
 const tex = blossomTexture();
-const tree = makeTree(tex), birds = makeBirds([...tree.userData.perches, ...treeSpots()]), pond = makePond();
+const tree = makeTree(tex);
+await step(.41, 15);
+const birds = makeBirds([...tree.userData.perches, ...treeSpots()]), pond = makePond();
+await step(.43, 50, 'Filling the lake…');
 const lake = makeWater(small ? 768 : 1280);
+await step(.56, 740, 'Planting the garden…');
 const props = makeProps(tex);
-scene.add(makeSky(), makeGround(), tree, birds, props, lake, pond);
+await step(.71, 900);
+const land = makeGround();
+await step(.72, 40);
+scene.add(makeSky(), land, tree, birds, props, lake, pond);
 scene.traverse(o => { if (o.material) useSky(o.material); });
 const cards = []; scene.traverse(o => { if (o.isInstancedMesh && ['leaf', 'blossom'].includes(o.material.userData.wind)) { cards.push(o); const all = o.count, far = o.material.userData.wind === 'leaf'; o.onBeforeRender = (r, s, cam) => { o.count = Math.ceil(all * (cam === camera ? (far ? .74 : 1) : (far ? .5 : .62))); }; o.onAfterRender = () => { o.count = all; }; /* nearest first, so what is left out is the hidden back of the crown */ if (o.material.userData.wind === 'leaf' && o.boundingSphere.center.length() - o.boundingSphere.radius > 9) o.receiveShadow = false; } }); // no shadow reaches the far trees
 const nearFirst = new NearFirst(cards);
@@ -257,9 +273,16 @@ function probe() {
 setHour(hour);
 aim(0); nearFirst.update(camera.position, true);
 size();
+// The graphics card prepares its programs side by side, so here the bar counts the finished ones.
+await step(.73, 80, 'Painting the light…');
+{ const kept = renderer.getRenderTarget(); renderer.setRenderTarget(composer.renderTarget1); const all = [...renderer.compile(scene, camera)]; renderer.setRenderTarget(kept);
+  const until = performance.now() + 20000; for (let left = all.length; left && performance.now() < until;) { left = all.filter(m => { const p = renderer.properties.get(m).currentProgram; return p && !p.isReady(); }).length; window.loading.to(.73 + .12 * (1 - left / all.length), 150); await new Promise(r => setTimeout(r, 15)); } }
+await step(.93, 700);
 renderer.shadowMap.needsUpdate = true;
 draw(0, 0);
+await step(.99, 900, 'Almost there…');
 if (!/^#(debug|full)$/.test(location.hash)) probe();
+await step(1, 120); await new Promise(r => setTimeout(r, 160));
 let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(resize, 80); });
 canvas.classList.add('on'); msg.remove(); ui.hidden = false; wake(); if (location.hash !== '#debug') setSound(true);
 if (location.hash === '#debug') window.dbg = { setHour, turn: v => { turn = turnTo = v; }, tilt: v => { tilt = tiltTo = v; }, level: () => level, setLevel, step: d => { draw(TIME.value + d, d); return hour; }, weather: k => { setWeather(k); weather.next = 9; weather.update(60, camera.position); weather.update(0, camera.position); sky(); setHour(hour); }, strike: (near, age = .1, water) => { let k = 0; do weather.strike(camera.position, near); while (water !== undefined && weather.wet !== water && ++k < 200); weather.age = age - .0001; weather.update(.0001, camera.position); sky(); setHour(hour); }, pond, size, resize, skip: s => { for (let i = 0; i < s * 20; i++) pond.userData.update(.05); }, state: () => ({ orbiting, hour, playing, speed, turnTo, tiltTo, want, weather: weather.kind, muted }), info: () => { const i = renderer.info; i.autoReset = false; i.reset(); draw(3, 0); return { tris: i.render.triangles, calls: i.render.calls}; }, composer, camera, weatherNow: weather, shadow: () => { renderer.shadowMap.needsUpdate = true; }, lake, scene, cpu: () => { const t = performance.now(), r = composer.render; composer.render = () => {}; for (let i = 0; i < 300; i++) draw(TIME.value + .016, .016); composer.render = r; return 'script ms per frame ' + ((performance.now() - t) / 300).toFixed(2); }, sound: () => ({ on, muted, state: audio?.state, gain: sound?.out.gain.value }), Sound, gust, renderer, scene, play: v => { playing = v; }, setZoom: d => { want = dist = clampZoom(d); }, getZoom: () => want, birds, shot: t => { while (birds.userData.flight.t < t - 1e-6) birds.userData.flight.update(1 / 60, camera.position); renderer.shadowMap.needsUpdate = true; draw(t, 0); return canvas.toDataURL('image/png'); } };

@@ -9,7 +9,8 @@
 html,body{margin:0;height:100%;background:#e9c9cc;color:#4a2c38;overflow:hidden;color-scheme:light;font:17px/1.5 Georgia,serif}
 canvas{position:fixed;inset:0;width:100%;height:100%;display:block;opacity:0;transition:opacity 1.6s}
 canvas.on{opacity:1}
-#msg{position:fixed;inset:0;display:grid;place-items:center;text-align:center;padding:24px}
+#msg{position:fixed;inset:0;display:grid;place-items:center;text-align:center;align-content:center;gap:16px;padding:24px}
+#bar{width:min(260px,70vw);height:8px;border-radius:4px;background:rgba(255,244,244,.75);overflow:hidden}#bar i{display:block;height:100%;border-radius:4px;background:#8f2f52;transform:translateX(-100%)}
 canvas{touch-action:none;cursor:grab}canvas.held{cursor:grabbing}
 #ui{position:fixed;inset:16px;display:flex;flex-wrap:wrap;align-content:flex-end;align-items:end;justify-content:flex-end;gap:10px;transition:opacity .8s;pointer-events:none}
 #ui>div{display:flex;gap:8px;pointer-events:auto}
@@ -36,7 +37,7 @@ svg{width:20px;height:20px;stroke:currentColor;stroke-width:2;stroke-linecap:rou
 </style>
 </head>
 <body>
-<div id="msg" role="status">Growing the tree…</div>
+<div id="msg"><span id="say" role="status">Gathering the pieces…</span><div id="bar" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div></div>
 <canvas id="view" role="img" aria-label="A pink cherry blossom tree leaning over a calm lake, with swallows flying past, swans on the water, a stone lantern and misty hills"></canvas>
 <div id="fps" aria-hidden="true"></div>
 <div id="ui" hidden>
@@ -51,8 +52,13 @@ svg{width:20px;height:20px;stroke:currentColor;stroke-width:2;stroke-linecap:rou
 </div>
 </div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}</script>
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js"><link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.core.js">
 <script>
-addEventListener('error',()=>{const m=document.getElementById('msg');if(m)m.textContent='The scene could not load. It needs a browser with WebGL 2 and a connection to load its 3D library.'},true)
+for(const n of ['error','unhandledrejection'])addEventListener(n,()=>{const m=document.getElementById('msg');if(m)m.textContent='The scene could not load. It needs a browser with WebGL 2 and a connection to load its 3D library.'},true);
+// The loading bar. Goes to p (0 to 1) over ms. The browser moves it by itself, so it keeps gliding while the scene is being built.
+window.loading={at:0,to(p,ms,say){const b=document.getElementById('bar');if(!b||p<this.at)return;this.at=p;const i=b.firstChild;i.style.transition='transform '+ms+'ms cubic-bezier(.2,.5,.5,1)';i.style.transform='translateX('+(p*100-100)+'%)';b.setAttribute('aria-valuenow',Math.round(p*100));if(say)document.getElementById('say').textContent=say}};
+// First quarter: the files. The 3D library is most of the download, so its two files count for more.
+{let got=0;const big=/three\.(core|module)\.js/,o=new PerformanceObserver(l=>{for(const e of l.getEntries())if(/\.js$/.test(e.name))got+=big.test(e.name)?6:1;loading.to(Math.min(1,got/36)*.25,500)});try{o.observe({type:'resource',buffered:true})}catch{}}
 </script>
 <script type="module" src="js/main.js"></script>
 </body>
